@@ -6,7 +6,7 @@ import Message from '../src/utils/message'
 import Messages from '../src/utils/messages'
 import Shared from '../src/share/shared'
 import Session from '../src/session'
-import { UploadPermission, type UserInfo } from '../src/types'
+import { UploadPermission, type UserFile, type UserInfo } from '../src/types'
 import type { FileSearchResult } from '../src/peer/default-peer/messages'
 import type { ShareEntry } from '../src/share/provider'
 
@@ -440,5 +440,45 @@ describe('class DefaultPeer', () => {
     const sent = await pair.next()
     assert.strictEqual(sent.int32(), 4, 'the code is the whole payload')
     assert.strictEqual(sent.int32(), 15)
+  })
+
+  it('sends a shared file list request', async () => {
+    peer.sharedFileListRequest()
+
+    const sent = await pair.next()
+    assert.strictEqual(sent.int32(), 4, 'the code is the whole payload')
+    assert.strictEqual(sent.int32(), 4)
+  })
+
+  it('reports the files a peer shares', async () => {
+    const received = new Promise<UserFile[]>(resolve => peer.once('shared-files', resolve))
+
+    const payload = new Message()
+      .int32(1) // one public folder
+      .str('music')
+      .int32(2) // two files
+      .int8(1)
+      .str('great song.mp3')
+      .int64(4)
+      .str('mp3')
+      .int32(1)
+      .int32(0).int32(320) // bitrate
+      .int8(1)
+      .str('other.flac')
+      .int64(6 * 1024 * 1024 * 1024)
+      .str('flac')
+      .int32(0)
+      .int32(0) // unknown
+      .int32(0) // no private folders
+
+    pair.remote.write(new Message()
+      .int32(5) // SharedFileListResponse
+      .writeBuffer(zlib.deflateSync(payload.data))
+      .getBuff())
+
+    assert.deepStrictEqual(await received, [
+      { user, file: 'music\\great song.mp3', size: 4, attribs: { 0: 320 } },
+      { user, file: 'music\\other.flac', size: 6 * 1024 * 1024 * 1024, attribs: {} }
+    ] satisfies UserFile[])
   })
 })

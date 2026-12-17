@@ -12,6 +12,8 @@ export const PEER_TIMEOUT = 10000
 export const TRANSFER_ACCEPT_DELAY = 200
 /** ms a peer is given to answer a UserInfoRequest */
 export const USER_INFO_TIMEOUT = 10000
+/** ms a peer is given to send its SharedFileListResponse */
+export const USER_FILES_TIMEOUT = 30000
 /** How many times a transfer that stopped early is asked for again */
 export const DOWNLOAD_RETRIES = 3
 /** ms before asking a peer for the rest of an interrupted transfer */

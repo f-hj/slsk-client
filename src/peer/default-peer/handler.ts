@@ -1,6 +1,6 @@
 import zlib from 'zlib'
 import createDebug from 'debug'
-import messages, { parseFileSearchResult, parseUserInfo } from './messages'
+import messages, { parseFileSearchResult, parseSharedFileList, parseUserInfo } from './messages'
 import { PEER_MESSAGES, nameOf } from '../../utils/message-names'
 import type Message from '../../utils/message'
 import type DefaultPeer from './default-peer'
@@ -72,6 +72,26 @@ function handleCode (
         }
 
         peer.emit('search-result', result)
+      })
+      break
+    }
+    case 5: {
+      const content = msg.data.subarray(msg.pointer, size + 4)
+      zlib.unzip(content, (err, buffer) => {
+        if (err) {
+          debug(`${from} cannot unzip SharedFileListResponse: ${String(err)}`)
+          return
+        }
+
+        let files
+        try {
+          files = parseSharedFileList(buffer, user)
+        } catch (parseError) {
+          debug(`${from} cannot parse SharedFileListResponse: ${String(parseError)}`)
+          return
+        }
+
+        peer.emit('shared-files', files)
       })
       break
     }

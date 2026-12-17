@@ -12,7 +12,7 @@ import handleDefaultPeerMessage from './handler'
 import { PEER_MESSAGES, nameOf } from '../../utils/message-names'
 import type Message from '../../utils/message'
 import type Shared from '../../share/shared'
-import type { PeerInfo, UserInfo, UserInfoOptions } from '../../types'
+import type { PeerInfo, UserFile, UserInfo, UserInfoOptions } from '../../types'
 import type { ShareEntry } from '../../share/provider'
 
 const debug = createDebug('slsk:peer:default')
@@ -49,6 +49,8 @@ export type DefaultPeerEvents = {
   'upload-failed': [file: string]
   /** The peer refuses to upload a file, with its reason */
   'upload-denied': [evt: { file: string, reason: string }]
+  /** The files the peer shares, its answer to a SharedFileListRequest */
+  'shared-files': [files: UserFile[]]
   /** The peer wants one of our files, only reported when the client serves them */
   'queue-upload': [file: string]
   /** The peer asks where the file it is waiting for stands in our queue */
@@ -122,6 +124,11 @@ export default class DefaultPeer extends Peer<DefaultPeerEvents> {
   protected override logSent (msg: Message, detail?: string): void {
     const name = nameOf(PEER_MESSAGES, msg.data.readUInt32LE(0))
     debug(`${this.label} send ${name}, ${msg.data.length} bytes${detail ? `: ${detail}` : ''}`)
+  }
+
+  /** SharedFileListRequest (4): asks the peer for the list of files it shares */
+  sharedFileListRequest (): void {
+    this.send(messages.sharedFileListRequest())
   }
 
   /** UserInfoRequest (15): asks the peer what it tells about itself */

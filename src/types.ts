@@ -261,6 +261,21 @@ export enum UploadPermission {
   PermittedList = 3
 }
 
+/** A file in the shares of a peer, as its SharedFileListResponse describes it */
+export interface UserFile {
+  /** Peer owning the file */
+  user: string
+  /** Full path of the file on the peer side, '\' separated */
+  file: string
+  /** Size of the file in bytes */
+  size: number
+  /**
+   * Everything the peer said about the file, keyed by {@link FileAttribute}, an empty object
+   * when it sent nothing
+   */
+  attribs: FileAttributes
+}
+
 /** What a peer tells about itself, its answer to a UserInfoRequest */
 export interface UserInfo {
   /** Peer the info is about */

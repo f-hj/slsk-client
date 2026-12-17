@@ -1,8 +1,8 @@
 import zlib from 'zlib'
 import Message from '../../utils/message'
-import { baseNameOf, extensionOf, folderOf } from '../../share/virtual-path'
+import { baseNameOf, extensionOf, folderOf, normalize } from '../../share/virtual-path'
 import { UploadPermission } from '../../types'
-import type { FileAttribute, FileAttributes, UserInfo, UserInfoOptions } from '../../types'
+import type { FileAttribute, FileAttributes, UserFile, UserInfo, UserInfoOptions } from '../../types'
 import type { ShareEntry } from '../../share/provider'
 
 /** A file of a search answer, as a peer sent it */
@@ -114,6 +114,10 @@ function writeFolders (msg: Message, folders: Map<string, ShareEntry[]>): void {
 
 /** Messages exchanged on a peer connection (type P), their code is an uint32 */
 const defaultPeerMessages = {
+  /** SharedFileListRequest (4): asks a peer for the list of files it shares */
+  sharedFileListRequest: (): Message => {
+    return new Message().int32(4)
+  },
   /** SharedFileListResponse (5): the whole payload is zlib compressed */
   sharedFileList: (files: ShareEntry[]): Message => {
     const msg = new Message()
@@ -331,6 +335,49 @@ export function parseUserInfo (msg: Message, user: string): UserInfo {
     slotsFree,
     uploadPermitted
   }
+}
+
+/** Reads the folder → files structure shared by SharedFileListResponse and FolderContentsResponse */
+function parseFolders (msg: Message, user: string, files: UserFile[]): void {
+  const folderCount = msg.int32()
+  for (let folderIndex = 0; folderIndex < folderCount; folderIndex++) {
+    const folder = msg.str()
+    const fileCount = msg.int32()
+    for (let fileIndex = 0; fileIndex < fileCount; fileIndex++) {
+      msg.int8() // code, always 1 for a file
+      const name = msg.str()
+      const size = msg.int64()
+      msg.str() // extension, obsolete: the path of the file already carries it
+      const attributeCount = msg.int32()
+      const attribs: FileAttributes = {}
+      for (let attribute = 0; attribute < attributeCount; attribute++) {
+        attribs[msg.int32()] = msg.int32()
+      }
+
+      files.push({
+        user,
+        file: normalize(folder ? `${folder}\\${name}` : name),
+        size,
+        attribs
+      })
+    }
+  }
+}
+
+/**
+ * Reads a decompressed SharedFileListResponse (5): the public folders of a peer, then an unknown
+ * field and its private folders. Peers that stop before the trailing fields are still read.
+ */
+export function parseSharedFileList (buffer: Buffer, user: string): UserFile[] {
+  const msg = new Message(buffer)
+  const files: UserFile[] = []
+  parseFolders(msg, user, files)
+
+  // trailing unknown field, followed by the private folders, either of which older peers omit
+  if (msg.remaining() >= 4) msg.int32()
+  if (msg.remaining() >= 4) parseFolders(msg, user, files)
+
+  return files
 }
 
 export default defaultPeerMessages

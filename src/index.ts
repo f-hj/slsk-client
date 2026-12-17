@@ -23,6 +23,7 @@ import {
   DEFAULT_TRANSFER_TIMEOUT,
   DEFAULT_UPLOAD_SLOTS,
   PEER_TIMEOUT,
+  USER_FILES_TIMEOUT,
   USER_INFO_TIMEOUT
 } from './defaults'
 import type { ClientContext } from './context'
@@ -34,6 +35,7 @@ import type {
   ServerAddress,
   SlskClientOptions,
   UploadOptions,
+  UserFile,
   UserInfo
 } from './types'
 
@@ -253,6 +255,26 @@ export class SlskClient extends EventEmitter<SlskClientEvents> {
 
     const [info] = await answer
     return info
+  }
+
+  /**
+   * Asks a peer for the files it shares, by browsing its share list. Connects to the peer when
+   * there is no connection to it yet. The paths returned can be passed straight to
+   * {@link download}, alongside the `user` they carry.
+   * Rejects when the peer cannot be reached or did not answer before `timeout` ms.
+   */
+  async getUserFiles (user: string, timeout = USER_FILES_TIMEOUT): Promise<UserFile[]> {
+    const connection = await this.peers.connectToUser(user)
+
+    // the listener must be registered before the request is sent
+    const answer = waitFor(connection, 'shared-files', {
+      timeout,
+      timeoutError: new Error(`SharedFileList timed out for ${user}`)
+    })
+    connection.sharedFileListRequest()
+
+    const [files] = await answer
+    return files
   }
 
   /**
