@@ -33,10 +33,59 @@ function userInfoResponse (info: MockUserInfo): Buffer {
   return msg.getBuff()
 }
 
+/** SharedFileListResponse (5), as a real peer puts it on the wire */
+function sharedFileListResponse (files: MockSharedFile[]): Buffer {
+  const folders = new Map<string, MockSharedFile[]>()
+  for (const file of files) {
+    const entries = folders.get(file.folder)
+    if (entries) entries.push(file)
+    else folders.set(file.folder, [file])
+  }
+
+  const payload = new Message().int32(folders.size)
+  folders.forEach((entries, folder) => {
+    payload.str(folder).int32(entries.length)
+    entries.forEach(file => {
+      const dot = file.name.lastIndexOf('.')
+      const extension = file.extension ?? (dot > 0 ? file.name.substring(dot + 1) : '')
+      const attribs = file.attribs ?? {}
+
+      payload
+        .int8(1) // file code
+        .str(file.name)
+        .int64(file.size)
+        .str(extension)
+      const codes = Object.keys(attribs).map(Number)
+      payload.int32(codes.length)
+      codes.forEach(code => {
+        payload.int32(code).int32(attribs[code])
+      })
+    })
+  })
+  payload.int32(0) // unknown
+  payload.int32(0) // private folders
+
+  return new Message()
+    .int32(5)
+    .writeBuffer(zlib.deflateSync(payload.data))
+    .getBuff()
+}
+
 export interface MockDefaultPeerEvents {
   'file-search-result': [result: FileSearchResult]
   /** The client asked what this peer tells about itself */
   'user-info-request': []
+  /** The client asked for the files this peer shares */
+  'shared-file-list-request': []
+}
+
+/** A file a mock peer announces in its SharedFileListResponse */
+export interface MockSharedFile {
+  folder: string
+  name: string
+  size: number
+  extension?: string
+  attribs?: Record<number, number>
 }
 
 /** Info a mock peer answers with, written by hand so the parser is checked against real bytes */
@@ -52,6 +101,8 @@ export interface MockUserInfo {
 export interface MockDefaultPeerOptions {
   /** Answered to a UserInfoRequest, nothing is answered when unset */
   userInfo?: MockUserInfo
+  /** Answered to a SharedFileListRequest, nothing is answered when unset */
+  sharedFiles?: MockSharedFile[]
 }
 
 export default class MockDefaultPeer extends EventEmitter<MockDefaultPeerEvents> {
@@ -73,6 +124,13 @@ export default class MockDefaultPeer extends EventEmitter<MockDefaultPeerEvents>
         if (size < 4) return
         const code = msg.int32()
         switch (code) {
+          case 4: {
+            debug('recv SharedFileListRequest')
+            this.emit('shared-file-list-request')
+            const files = this.options.sharedFiles
+            if (files) client.write(sharedFileListResponse(files))
+            break
+          }
           case 9: {
             debug('recv FileSearchResult')
             const content = msg.data.subarray(msg.pointer, size + 4)

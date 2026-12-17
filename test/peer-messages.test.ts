@@ -2,8 +2,8 @@ import assert from 'assert'
 import zlib from 'zlib'
 import Message from '../src/utils/message'
 import peerMessages from '../src/peer/messages'
-import messages, { parseFileSearchResult, parseUserInfo } from '../src/peer/default-peer/messages'
-import { UploadPermission, type UserInfo } from '../src/types'
+import messages, { parseFileSearchResult, parseSharedFileList, parseUserInfo } from '../src/peer/default-peer/messages'
+import { UploadPermission, type UserFile, type UserInfo } from '../src/types'
 import type { ShareEntry } from '../src/share/provider'
 
 describe('peer messages', () => {
@@ -111,6 +111,70 @@ describe('peer messages', () => {
 
     assert.strictEqual(payload.int32(), 0) // unknown
     assert.strictEqual(payload.int32(), 0) // private folders
+  })
+
+  it('parses back the shared file list it builds', () => {
+    const files: ShareEntry[] = [
+      { path: 'music\\great song.mp3', size: 1234, attribs: { 0: 320 } },
+      { path: 'music\\other song.mp3', size: 5678 }
+    ]
+
+    const buff = messages.sharedFileList(files).getBuff()
+    const parsed = parseSharedFileList(zlib.inflateSync(buff.subarray(8)), 'alice')
+
+    assert.deepStrictEqual(parsed, [
+      { user: 'alice', file: 'music\\great song.mp3', size: 1234, attribs: { 0: 320 } },
+      { user: 'alice', file: 'music\\other song.mp3', size: 5678, attribs: {} }
+    ] satisfies UserFile[])
+  })
+
+  it('parses private folders and tolerates a peer omitting the trailing fields', () => {
+    const payload = new Message()
+      .int32(1)
+      .str('music')
+      .int32(1)
+      .int8(1)
+      .str('public.mp3')
+      .int64(10)
+      .str('mp3')
+      .int32(0)
+      .int32(0) // unknown
+      .int32(1) // one private folder
+      .str('private')
+      .int32(1)
+      .int8(1)
+      .str('secret.flac')
+      .int64(6 * 1024 * 1024 * 1024)
+      .str('flac')
+      .int32(1)
+      .int32(0).int32(1000)
+      .data
+
+    const parsed = parseSharedFileList(payload, 'alice')
+    assert.deepStrictEqual(parsed, [
+      { user: 'alice', file: 'music\\public.mp3', size: 10, attribs: {} },
+      {
+        user: 'alice',
+        file: 'private\\secret.flac',
+        size: 6 * 1024 * 1024 * 1024,
+        attribs: { 0: 1000 }
+      }
+    ] satisfies UserFile[])
+
+    // a response that stops right after its public folders
+    const older = new Message()
+      .int32(1)
+      .str('')
+      .int32(1)
+      .int8(1)
+      .str('root.mp3')
+      .int64(5)
+      .str('mp3')
+      .int32(0)
+      .data
+    assert.deepStrictEqual(parseSharedFileList(older, 'alice'), [
+      { user: 'alice', file: 'root.mp3', size: 5, attribs: {} }
+    ])
   })
 
   it('builds a compressed folderContentsResponse for the requested folder', () => {

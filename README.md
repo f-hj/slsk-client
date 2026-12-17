@@ -113,6 +113,19 @@ client.on('upload-progress', ({ user, file, progress }) => console.log(`${file}:
 client.on('upload-complete', ({ user, file }) => console.log(`Finished uploading ${file} to ${user}`))
 ```
 
+### Browsing a User's Files
+
+```ts
+// List the files another user shares
+const files = await client.getUserFiles('anotherUser')
+for (const file of files) {
+  console.log(`${file.file} (${file.size} bytes)`)
+}
+
+// Downloads accept those entries directly
+await client.download(files[0])
+```
+
 ### Private Messages
 
 ```ts

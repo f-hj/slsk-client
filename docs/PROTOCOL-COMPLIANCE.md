@@ -65,9 +65,10 @@ Implemented in [`src/peer/default-peer/`](../src/peer/default-peer/).
 
 | Code | Name | Doc layout | Implementation | Status |
 |------|------|-----------|----------------|--------|
+| 4 | GetShareFileList (send) | empty | Sent by `getUserFiles(user)` to browse the shares of a peer | ✅ |
 | 4 | GetShareFileList (recv) | empty | Handled — answered with the shares of the index (see code 5) | ✅ |
 | 5 | SharedFileListResponse (send) | **zlib-compressed**: dirs → files (code **1**, name, uint64 size, ext, attrs), unknown, private dirs | Real shares of the index, zlib compressed, grouped by folder, file code 1, uint64 sizes, extension and attributes of the entry, trailing unknown + private-dir fields | ✅ |
-| 5 | SharedFileListResponse (recv) | same | Not handled (client never browses shares) | ❌ |
+| 5 | SharedFileListResponse (recv) | same | Unzipped and parsed into the entries `getUserFiles()` resolves with, public and private folders included; peers that omit the trailing fields are tolerated | ✅ |
 | 9 | FileSearchResponse (send) | zlib: user, token, n × (code **1**, filename, uint64 size, ext, attrs), bool slotfree, uint32 avgspeed, uint32 queue, uint32 unknown, private results | zlib ✅, file code 1 ✅, real extension ✅, uint64 sizes ✅, slotfree/avgspeed/queue configurable ✅, trailing unknown + private-results count ✅ | ✅ |
 | 9 | FileSearchResponse (recv) | same | zlib ✅; parses user, token, files incl. every attribute code the peer sent, uint64 sizes ✅, slotfree, avgspeed, queue length; tolerates truncated trailing fields from older peers | ✅ |
 | 15 | UserInfoRequest (send/recv) | empty | Sent by `getUserInfo(user)`. Inbound: answered with UserInfoResponse built from the `userInfo` option | ✅ |
@@ -177,6 +178,10 @@ Deviations and deliberate choices:
 ### 6.7 User info — ✅ both ways
 
 `getUserInfo(user)` asks a peer with UserInfoRequest(15) and resolves with what it answers, picture included. Incoming requests are answered from the real upload state (slots, queue size, free slot, permission), with whatever the `userInfo` client option sets on top. Note that this is the *peer* message: the server-side GetUserStats(36)/GetUserStatus(7) are still not implemented.
+
+### 6.7a Browsing shares — ✅ both ways
+
+`getUserFiles(user)` sends SharedFileListRequest(4) and resolves with the files of the peer's SharedFileListResponse(5): full virtual paths, sizes and attributes, ready to pass to `download()`. Incoming requests are answered with the compressed share index, public folders only.
 
 ### 6.7b Private messages — ✅ both ways
 
